@@ -11,7 +11,7 @@ import {
   serialize,
   restore,
   mood,
-} from "../src/sim.js";
+} from "../src/sim.ts";
 
 function game() {
   const g = createGame();

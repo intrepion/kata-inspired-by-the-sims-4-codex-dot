@@ -1,3 +1,4 @@
+import type { Action, Furniture, Household, ObjectKind } from "./sim.js";
 import * as THREE from "three";
 import "./style.css";
 import {
@@ -13,9 +14,9 @@ import {
   restore,
   wall,
 } from "./sim.js";
-const $ = (id) => document.getElementById(id),
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T,
   key = "hearth-hollow-v1";
-let game;
+let game: Household;
 try {
   game = restore(localStorage.getItem(key));
 } catch {
@@ -27,8 +28,8 @@ let buying = false,
   zoom = 17,
   panX = 0,
   panZ = 0,
-  toastTimer;
-function toast(s) {
+  toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(s: string) {
   $("toast").textContent = s;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("toast").textContent = ""), 4500);
@@ -60,9 +61,9 @@ scene.add(sun);
 const house = new THREE.Group();
 house.position.set(-5.5, 0, -4.5);
 scene.add(house);
-const mat = (c) =>
+const mat = (c: number) =>
   new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-function box(parent, x, y, z, w, h, d, c) {
+function box(parent: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, d: number, c: number) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -70,7 +71,7 @@ function box(parent, x, y, z, w, h, d, c) {
   parent.add(m);
   return m;
 }
-function ball(parent, x, y, z, r, c) {
+function ball(parent: THREE.Object3D, x: number, y: number, z: number, r: number, c: number) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(c));
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -145,7 +146,7 @@ for (const x of [-2, 14])
   }
 const furniture = new THREE.Group();
 house.add(furniture);
-const objectMeshes = new Map();
+const objectMeshes = new Map<string, THREE.Group>();
 function drawFurniture() {
   furniture.clear();
   objectMeshes.clear();
@@ -210,7 +211,7 @@ const ring = new THREE.Mesh(
 ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.05;
 house.add(ring);
-const labelEls = [];
+const labelEls: { el: HTMLButtonElement; get: () => THREE.Vector3 }[] = [];
 function labels() {
   $("labels").replaceChildren();
   labelEls.length = 0;
@@ -263,7 +264,7 @@ function cameraUpdate() {
   renderer.setSize(w, h);
 }
 new ResizeObserver(cameraUpdate).observe($("world"));
-function context(o, x, y) {
+function context(o: Furniture, x: number, y: number) {
   if (buying) return;
   const def = CATALOG[o.type];
   showContext(
@@ -283,7 +284,7 @@ function context(o, x, y) {
     y,
   );
 }
-function personContext(i, x, y) {
+function personContext(i: number, x: number, y: number) {
   if (i === game.selected) {
     toast(`${game.people[i].name} is selected.`);
     return;
@@ -304,7 +305,7 @@ function personContext(i, x, y) {
     y,
   );
 }
-function showContext(name, actions, x, y) {
+function showContext(name: string, actions: { text: string; fn: () => void }[], x: number, y: number) {
   const r = $("world").getBoundingClientRect(),
     el = $("context");
   el.replaceChildren();
@@ -356,16 +357,16 @@ renderer.domElement.addEventListener("click", (e) => {
   const residentHit = ray.intersectObjects(residents, true)[0];
   if (residentHit) {
     let group = residentHit.object;
-    while (!residents.includes(group)) group = group.parent;
+    while (!residents.includes(group)) group = group.parent!;
     personContext(residents.indexOf(group), e.clientX, e.clientY);
     return;
   }
   const hit = ray.intersectObjects(furniture.children, true)[0];
   if (hit) {
     let g = hit.object;
-    while (g.parent !== furniture) g = g.parent;
+    while (g.parent !== furniture) g = g.parent!;
     context(
-      game.objects.find((o) => o.id === g.userData.object),
+      game.objects.find((o) => o.id === g.userData.object)!,
       e.clientX,
       e.clientY,
     );
@@ -385,7 +386,7 @@ renderer.domElement.addEventListener("click", (e) => {
     );
   else $("context").hidden = true;
 });
-function speed(n) {
+function speed(n: number) {
   if (buying) exitBuy();
   game.speed = n;
   ui();
@@ -414,8 +415,8 @@ $("buy").onclick = () => {
   ui();
 };
 document
-  .querySelectorAll("[data-speed]")
-  .forEach((b) => (b.onclick = () => speed(+b.dataset.speed)));
+  .querySelectorAll<HTMLButtonElement>("[data-speed]")
+  .forEach((b) => (b.onclick = () => speed(+b.dataset.speed!)));
 $("left").onclick = () => {
   angle -= Math.PI / 4;
   cameraUpdate();
@@ -458,10 +459,10 @@ function save(manual = false) {
 $("save").onclick = () => save(true);
 setInterval(save, 10000);
 window.addEventListener("pagehide", () => save());
-$("help").onclick = () => $("guide").showModal();
-$("closeHelp").onclick = () => $("guide").close();
+$("help").onclick = () => $<HTMLDialogElement>("guide").showModal();
+$("closeHelp").onclick = () => $<HTMLDialogElement>("guide").close();
 window.addEventListener("keydown", (e) => {
-  if ($("guide").open) return;
+  if ($<HTMLDialogElement>("guide").open) return;
   if (e.code === "Space") {
     e.preventDefault();
     speed(game.speed ? 0 : 1);
@@ -484,16 +485,16 @@ window.addEventListener("keydown", (e) => {
   }
   cameraUpdate();
 });
-function actionName(a) {
+function actionName(a: Action) {
   return a.kind === "social"
     ? "Friendly conversation"
     : a.kind === "walk"
       ? "Walk here"
-      : CATALOG[game.objects.find((o) => o.id === a.target)?.type]?.action ||
+      : CATALOG[game.objects.find((o) => o.id === a.target)?.type as ObjectKind]?.action ||
         "Interaction";
 }
-const renderedHTML = new Map();
-function setHTML(id, html) {
+const renderedHTML = new Map<string, string>();
+function setHTML(id: string, html: string) {
   if (renderedHTML.get(id) !== html) {
     $(id).innerHTML = html;
     renderedHTML.set(id, html);
@@ -517,10 +518,10 @@ function ui() {
       )
       .join(""),
   );
-  document.querySelectorAll("[data-person]").forEach(
+  document.querySelectorAll<HTMLButtonElement>("[data-person]").forEach(
     (b) =>
       (b.onclick = () => {
-        game.selected = +b.dataset.person;
+        game.selected = +b.dataset.person!;
         ui();
       }),
   );
@@ -541,18 +542,18 @@ function ui() {
       ? p.queue
           .map(
             (a) =>
-              `<div class="action"><span>${a.kind === "social" ? "♡" : "◷"}</span><div>${actionName(a)}<small>${a.phase}${a.auto ? " · autonomous" : ""}</small>${a.phase === "using" ? `<progress value="${a.elapsed}" max="${a.kind === "social" ? 8 : CATALOG[game.objects.find((o) => o.id === a.target).type].duration}"></progress>` : ""}</div><button aria-label="Cancel ${actionName(a)}" data-cancel="${a.id}">×</button></div>`,
+              `<div class="action"><span>${a.kind === "social" ? "♡" : "◷"}</span><div>${actionName(a)}<small>${a.phase}${a.auto ? " · autonomous" : ""}</small>${a.phase === "using" ? `<progress value="${a.elapsed}" max="${a.kind === "social" ? 8 : CATALOG[game.objects.find((o) => o.id === a.target)!.type].duration}"></progress>` : ""}</div><button aria-label="Cancel ${actionName(a)}" data-cancel="${a.id}">×</button></div>`,
           )
           .join("")
       : '<p class="idle">A moment to breathe. Autonomy is on.</p>';
   }
-  document.querySelectorAll("#queue progress").forEach((el, i) => {
+  document.querySelectorAll<HTMLProgressElement>("#queue progress").forEach((el, i) => {
     el.value = p.queue.filter((a) => a.phase === "using")[i].elapsed;
   });
-  document.querySelectorAll("[data-cancel]").forEach(
+  document.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach(
     (b) =>
       (b.onclick = () => {
-        cancel(game, game.selected, +b.dataset.cancel);
+        cancel(game, game.selected, +b.dataset.cancel!);
         ui();
       }),
   );
@@ -566,14 +567,14 @@ function ui() {
       }),
     );
   }
-  document.querySelectorAll("[data-speed]").forEach((b) => {
-    b.classList.toggle("active", +b.dataset.speed === game.speed);
-    b.setAttribute("aria-pressed", String(+b.dataset.speed === game.speed));
+  document.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((b) => {
+    b.classList.toggle("active", +b.dataset.speed! === game.speed);
+    b.setAttribute("aria-pressed", String(+b.dataset.speed! === game.speed));
   });
 }
 let last = performance.now(),
   lastUI = 0;
-function frame(now) {
+function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   tick(game, dt);
@@ -596,7 +597,7 @@ function frame(now) {
         const partner = residents[action.target];
         partner.rotation.y = Math.atan2(p.x - other.x, p.z - other.z);
       } else {
-        const target = game.objects.find((o) => o.id === action.target);
+        const target = game.objects.find((o) => o.id === action.target)!;
         g.rotation.y = Math.atan2(target.x - p.x, target.z - p.z);
         if (target.type === "bed") {
           g.position.set(target.x, 0.78, target.z + 0.3);
