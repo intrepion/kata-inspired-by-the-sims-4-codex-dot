@@ -1,4 +1,17 @@
-export const NEEDS = [
+export type Point = { x: number; z: number };
+export type Need = 'hunger' | 'energy' | 'bladder' | 'hygiene' | 'fun' | 'social';
+type CatalogEntry = { name: string; action: string; need: Need; rate: number; duration: number; color: number; cost?: number; price?: number };
+export type ObjectKind = 'fridge' | 'bed' | 'toilet' | 'shower' | 'sofa' | 'plant';
+export type Furniture = Point & { id: string; type: ObjectKind };
+type QueueTarget = { kind: 'object'; target: string } | { kind: 'social'; target: number } | { kind: 'walk'; target: Point };
+export type Action = QueueTarget & { id: number; auto: boolean; phase: 'queued' | 'walking' | 'waiting' | 'using'; elapsed: number; path?: Point[] };
+export type Resident = Point & { name: string; color: number; needs: Record<Need, number>; queue: Action[]; idle: number };
+export interface Household {
+  version: number; time: number; speed: number; selected: number; funds: number;
+  relationship: number; nextId: number; autonomy: boolean; log: string[];
+  objects: Furniture[]; people: Resident[];
+}
+export const NEEDS: Need[] = [
   "hunger",
   "energy",
   "bladder",
@@ -6,7 +19,7 @@ export const NEEDS = [
   "fun",
   "social",
 ];
-export const CATALOG = {
+export const CATALOG: Record<ObjectKind, CatalogEntry> = {
   fridge: {
     name: "Mint refrigerator",
     action: "Make a meal",
@@ -58,7 +71,7 @@ export const CATALOG = {
     color: 0x71967e,
   },
 };
-export function createGame() {
+export function createGame(): Household {
   return {
     version: 1,
     time: 480,
@@ -113,7 +126,7 @@ export function createGame() {
     ],
   };
 }
-export function wall(x, z) {
+export function wall(x: number, z: number) {
   return (x === 7 && ![3, 7].includes(z)) || (z === 4 && x > 7 && x !== 9);
 }
 export const DECOR_CELLS = [
@@ -127,7 +140,7 @@ export const DECOR_CELLS = [
   [6, 1],
   [11, 5],
 ];
-export function blocked(g, x, z) {
+export function blocked(g: Household, x: number, z: number) {
   return (
     x < 0 ||
     x > 11 ||
@@ -138,13 +151,13 @@ export function blocked(g, x, z) {
     g.objects.some((o) => o.x === x && o.z === z)
   );
 }
-export function path(g, start, goal) {
+export function path(g: Household, start: Point, goal: Point): Point[] | null {
   const a = { x: Math.round(start.x), z: Math.round(start.z) },
     q = [[a]],
     seen = new Set([`${a.x},${a.z}`]);
   while (q.length) {
-    const p = q.shift(),
-      v = p.at(-1);
+    const p = q.shift()!,
+      v = p.at(-1)!;
     if (v.x === goal.x && v.z === goal.z) return p.slice(1);
     for (const [dx, dz] of [
       [1, 0],
@@ -162,8 +175,8 @@ export function path(g, start, goal) {
   }
   return null;
 }
-function approach(g, p, target) {
-  return [
+function approach(g: Household, p: Point, target: Point) {
+  return ([
     [0, 1],
     [1, 0],
     [0, -1],
@@ -175,19 +188,22 @@ function approach(g, p, target) {
     }))
     .filter((v) => !blocked(g, v.x, v.z))
     .map((v) => path(g, p, v))
-    .filter(Boolean)
+    .filter(Boolean) as Point[][])
     .sort((a, b) => a.length - b.length)[0];
 }
-export function note(g, s) {
+export function note(g: Household, s: string) {
   g.log = [s, ...g.log].slice(0, 5);
 }
-export function enqueue(g, person, target, kind = "object", auto = false) {
+export function enqueue(g: Household, person: number, target: string, kind?: "object", auto?: boolean): boolean;
+export function enqueue(g: Household, person: number, target: number, kind: "social", auto?: boolean): boolean;
+export function enqueue(g: Household, person: number, target: Point, kind: "walk", auto?: boolean): boolean;
+export function enqueue(g: Household, person: number, target: QueueTarget["target"], kind: QueueTarget["kind"] = "object", auto = false) {
   const p = g.people[person];
   if (p.queue.length >= 6) return false;
   if (!auto && p.queue[0]?.auto) cancel(g, person, p.queue[0].id);
   const t =
     kind === "social"
-      ? g.people[target]
+      ? g.people[target as number]
       : kind === "walk"
         ? target
         : g.objects.find((o) => o.id === target);
@@ -199,13 +215,13 @@ export function enqueue(g, person, target, kind = "object", auto = false) {
     auto,
     phase: "queued",
     elapsed: 0,
-  });
+  } as Action);
   return true;
 }
-export function cancel(g, person, id) {
+export function cancel(g: Household, person: number, id: number) {
   g.people[person].queue = g.people[person].queue.filter((a) => a.id !== id);
 }
-export function mood(p) {
+export function mood(p: Resident) {
   const low = Math.min(...Object.values(p.needs));
   return low < 22
     ? "Uncomfortable"
@@ -213,7 +229,7 @@ export function mood(p) {
       ? "Happy"
       : "Fine";
 }
-export function tick(g, realSeconds) {
+export function tick(g: Household, realSeconds: number) {
   if (!g.speed) return;
   let remaining = Math.min(realSeconds, 60) * g.speed;
   while (remaining > 0) {
@@ -222,7 +238,7 @@ export function tick(g, realSeconds) {
     remaining -= dt;
   }
 }
-function step(g, dt) {
+function step(g: Household, dt: number) {
   g.time += dt * 2;
   for (let i = 0; i < g.people.length; i++) {
     const p = g.people[i];
@@ -293,8 +309,8 @@ function step(g, dt) {
       a.phase = "walking";
     }
     if (a.phase === "walking") {
-      if (a.path.length) {
-        const n = a.path[0],
+      if (a.path!.length) {
+        const n = a.path![0],
           dx = n.x - p.x,
           dz = n.z - p.z,
           d = Math.hypot(dx, dz),
@@ -302,7 +318,7 @@ function step(g, dt) {
         if (d <= s) {
           p.x = n.x;
           p.z = n.z;
-          a.path.shift();
+          a.path!.shift();
         } else {
           p.x += (dx / d) * s;
           p.z += (dz / d) * s;
@@ -320,10 +336,10 @@ function step(g, dt) {
         a.phase = "queued";
         continue;
       }
-      if (a.kind === "social" && target.queue.length) {
+      if (a.kind === "social" && (target as Resident).queue.length) {
         if (
-          target.queue[0].kind === "social" &&
-          target.queue[0].target === i &&
+          (target as Resident).queue[0].kind === "social" &&
+          (target as Resident).queue[0].target === i &&
           i === 0
         ) {
           /* one conversation owns both */
@@ -344,7 +360,7 @@ function step(g, dt) {
         a.phase = "waiting";
         continue;
       }
-      const cost = a.kind === "object" ? CATALOG[target.type].cost || 0 : 0;
+      const cost = a.kind === "object" ? CATALOG[(target as Furniture).type].cost || 0 : 0;
       if (g.funds < cost) {
         note(g, "Not enough household funds for a meal.");
         p.queue.shift();
@@ -361,45 +377,45 @@ function step(g, dt) {
       if (a.kind === "social") {
         if (
           Math.hypot(p.x - target.x, p.z - target.z) > 1.6 ||
-          (target.queue.length &&
+          ((target as Resident).queue.length &&
             !(
-              target.queue[0].kind === "social" && target.queue[0].target === i
+              (target as Resident).queue[0].kind === "social" && (target as Resident).queue[0].target === i
             ))
         ) {
           a.phase = "queued";
           continue;
         }
         p.needs.social = Math.min(100, p.needs.social + dt * 7);
-        target.needs.social = Math.min(100, target.needs.social + dt * 7);
+        (target as Resident).needs.social = Math.min(100, (target as Resident).needs.social + dt * 7);
         g.relationship = Math.min(100, g.relationship + dt * 1.2);
       } else {
-        const def = CATALOG[target.type];
+        const def = CATALOG[(target as Furniture).type];
         p.needs[def.need] = Math.min(
           100,
           p.needs[def.need] + dt * def.rate * (mood(p) === "Happy" ? 1.1 : 1),
         );
       }
       a.elapsed += dt;
-      const duration = a.kind === "social" ? 8 : CATALOG[target.type].duration;
+      const duration = a.kind === "social" ? 8 : CATALOG[(target as Furniture).type].duration;
       if (a.elapsed >= duration) {
         note(
           g,
           a.kind === "social"
-            ? `${p.name} and ${target.name} shared a good conversation.`
-            : `${p.name} finished: ${CATALOG[target.type].action.toLowerCase()}.`,
+            ? `${p.name} and ${(target as Resident).name} shared a good conversation.`
+            : `${p.name} finished: ${CATALOG[(target as Furniture).type].action.toLowerCase()}.`,
         );
         if (
           a.kind === "social" &&
-          target.queue[0]?.kind === "social" &&
-          target.queue[0]?.target === i
+          (target as Resident).queue[0]?.kind === "social" &&
+          (target as Resident).queue[0]?.target === i
         )
-          target.queue.shift();
+          (target as Resident).queue.shift();
         p.queue.shift();
       }
     }
   }
 }
-export function buy(g, x, z) {
+export function buy(g: Household, x: number, z: number) {
   if (
     !Number.isInteger(x) ||
     !Number.isInteger(z) ||
@@ -409,7 +425,7 @@ export function buy(g, x, z) {
     g.people.some((p) => p.queue.length)
   )
     return false;
-  const o = { id: `nook${g.nextId++}`, type: "plant", x, z };
+  const o: Furniture = { id: `nook${g.nextId++}`, type: "plant", x, z };
   g.objects.push(o);
   const reachable = g.objects.every((t) =>
     g.people.every((p) => approach(g, p, t)),
@@ -421,14 +437,14 @@ export function buy(g, x, z) {
   g.funds -= 90;
   return true;
 }
-export function serialize(g) {
+export function serialize(g: Household) {
   return JSON.stringify(g);
 }
-export function restore(raw) {
+export function restore(raw: string | null): Household {
   try {
-    const g = JSON.parse(raw),
-      finite = (v, min, max) => Number.isFinite(v) && v >= min && v <= max,
-      point = (p) => p && finite(p.x, 0, 11) && finite(p.z, 0, 9);
+    const g = JSON.parse(raw as string) as Household,
+      finite = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max,
+      point = (p: Point) => p && finite(p.x, 0, 11) && finite(p.z, 0, 9);
     if (
       !g ||
       g.version !== 1 ||
@@ -445,7 +461,7 @@ export function restore(raw) {
       !Array.isArray(g.objects) ||
       g.objects.length > 100 ||
       !Array.isArray(g.log) ||
-      g.log.some((s) => typeof s !== "string")
+      g.log.some((s: unknown) => typeof s !== "string")
     )
       throw Error("save");
     const ids = new Set();
@@ -489,7 +505,7 @@ export function restore(raw) {
           (a.kind === "walk" && !point(a.target)) ||
           (a.phase === "walking" &&
             (!Array.isArray(a.path) ||
-              a.path.length > 120 ||
+              a.path!.length > 120 ||
               !a.path.every(point)))
         )
           throw Error("queue");
