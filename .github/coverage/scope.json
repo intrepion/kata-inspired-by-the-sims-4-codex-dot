@@ -1,0 +1,7 @@
+{
+  "scope": {
+    "src/main.ts": "module",
+    "src/sim.ts": "module"
+  },
+  "emitFallback": false
+}
