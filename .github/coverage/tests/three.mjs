@@ -18,7 +18,7 @@ class Thing {
  constructor(g,m){this.geometry=g;this.material=m;}
  add(...a){this.children.push(...a);}
  clear(){this.children=[];}
- lookAt(){}
+ lookAt(...target){this.lookTarget=target;}
  updateProjectionMatrix(){}
  computeVertexNormals(){}
 }
@@ -32,7 +32,7 @@ export class WebGLRenderer{
  domElement=globalThis.__testDOM(); shadowMap={};
  setPixelRatio(n){this.domElement.dpr=n;}
  setSize(w,h){this.domElement.dimensions=[w,h];}
- render(){this.domElement.drawn=(this.domElement.drawn??0)+1;}
+ render(_scene,camera){this.domElement.drawn=(this.domElement.drawn??0)+1;this.domElement.camera={position:[camera.position.x,camera.position.y,camera.position.z],target:camera.lookTarget.slice(),width:camera.right-camera.left};}
 }
 export const Vector2=Vec,Vector3=Vec,Raycaster=Ray,MathUtils={clamp:(n,l,h)=>Math.max(l,Math.min(h,n))},DoubleSide=2,PCFSoftShadowMap=2,SRGBColorSpace='srgb';
 export const Scene=Thing,Color=Thing,Fog=Thing,OrthographicCamera=Thing,PerspectiveCamera=Thing,HemisphereLight=Thing,DirectionalLight=Thing,Group=Thing,MeshStandardMaterial=Thing,Mesh=Thing,BoxGeometry=Thing,SphereGeometry=Thing,RingGeometry=Thing,MeshBasicMaterial=Thing,Plane=Thing,IcosahedronGeometry=Thing,CylinderGeometry=Thing,TorusGeometry=Thing,OctahedronGeometry=Thing,CapsuleGeometry=Thing,ConeGeometry=Thing,CircleGeometry=Thing;
