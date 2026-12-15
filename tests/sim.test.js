@@ -459,3 +459,75 @@ for (const [label, mutate] of [
     assert.doesNotThrow(() => tick(loaded, 0.1));
   });
 }
+
+test("a social invitation waits for a busy resident and replans if the partner moves", () => {
+  const g = game();
+  const [host, partner] = g.people;
+  Object.assign(host, { x: 2, z: 3 });
+  Object.assign(partner, { x: 3, z: 3 });
+  assert.equal(enqueue(g, 1, { x: 3, z: 4 }, "walk"), true);
+  assert.equal(enqueue(g, 0, 1, "social"), true);
+  until(g, () => host.queue[0]?.phase === "waiting");
+  const initialBond = g.relationship;
+  until(g, () => host.queue[0]?.phase === "using");
+  Object.assign(partner, { x: 9, z: 7 });
+  tick(g, 0.1);
+  assert.equal(host.queue[0].phase, "queued");
+  assert.ok(g.relationship >= initialBond);
+  until(g, () => host.queue[0]?.phase === "using");
+  assert.ok(Math.hypot(host.x - partner.x, host.z - partner.z) <= 1.6);
+});
+
+test("lonely idle residents may seek company without a player command", () => {
+  const g = createGame();
+  const [host, partner] = g.people;
+  host.needs.social = 18;
+  Object.assign(partner.needs, { energy: 90, fun: 90, hygiene: 90, hunger: 90, bladder: 90, social: 90 });
+  until(g, () => host.queue[0]?.kind === "social");
+  assert.equal(host.queue[0].target, 1);
+  assert.equal(host.queue[0].auto, true);
+});
+
+test("a queued furniture action is safely discarded if the target disappears", () => {
+  const g = game();
+  assert.equal(enqueue(g, 0, "missing"), false);
+  assert.equal(enqueue(g, 0, "sofa"), true);
+  g.objects = g.objects.filter((o) => o.id !== "sofa");
+  tick(g, 0.1);
+  assert.deepEqual(g.people[0].queue, []);
+});
+
+test("saved social and walk commands must have real destinations", () => {
+  for (const [kind, target] of [["social", 2], ["walk", { x: -1, z: 1 }]]) {
+    const g = game();
+    enqueue(g, 0, "sofa");
+    Object.assign(g.people[0].queue[0], { kind, target });
+    assert.deepEqual(restore(serialize(g)), createGame());
+  }
+});
+
+test("a blocked nook is rolled back when it would cut access to another furnishing", () => {
+  const g = game();
+  const before = structuredClone(g.objects);
+  const credits = g.funds;
+  assert.equal(blocked(g, 6, 0), false);
+  assert.equal(buy(g, 6, 0), false);
+  assert.deepEqual(g.objects, before);
+  assert.equal(g.funds, credits);
+});
+
+test("a second resident waits at a busy fridge without being charged early", () => {
+  const g = game();
+  Object.assign(g.people[0], { x: 1, z: 2 });
+  Object.assign(g.people[1], { x: 2, z: 1 });
+  const funds = g.funds;
+  assert.equal(enqueue(g, 0, "fridge"), true);
+  assert.equal(enqueue(g, 1, "fridge"), true);
+  tick(g, 0.1);
+  assert.equal(g.people[0].queue[0].phase, "using");
+  assert.equal(g.people[1].queue[0].phase, "waiting");
+  assert.equal(g.funds, funds - 8);
+  cancel(g, 0, g.people[0].queue[0].id);
+  until(g, () => g.people[1].queue[0]?.phase === "using");
+  assert.equal(g.funds, funds - 16);
+});
