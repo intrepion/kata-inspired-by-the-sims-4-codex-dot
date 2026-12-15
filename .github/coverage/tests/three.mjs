@@ -16,7 +16,7 @@ class Vec {
 class Thing {
  children=[]; position=new Vec; rotation=new Vec; scale=new Vec(1,1,1); userData={}; shadow={mapSize:new Vec,camera:{}}; attributes={position:{count:1,getY:()=>0,getZ:()=>0,setY(){}}};
  constructor(g,m){this.geometry=g;this.material=m;}
- add(...a){this.children.push(...a);}
+ add(...a){this.children.push(...a);for(const obj of a)obj.parent=this;}
  clear(){this.children=[];}
  lookAt(...target){this.lookTarget=target;}
  updateProjectionMatrix(){}
@@ -26,7 +26,13 @@ class Ray {
  ray={intersectPlane:(_p,v)=>globalThis.__testFloor ? v.set(...globalThis.__testFloor) : null};
  set(){}
  setFromCamera(){}
- intersectObjects(){return [];}
+ intersectObjects(objects){
+  const requested=globalThis.__testPick;
+  if(!requested)return [];
+  const group=requested.furniture?objects.find(o=>o.userData.object===requested.furniture)
+   :objects.every(o=>!o.userData.object)?objects[requested.resident]:undefined;
+  return group?[{object:group.children[0]??group}]:[];
+ }
 }
 export class WebGLRenderer{
  domElement=globalThis.__testDOM(); shadowMap={};
